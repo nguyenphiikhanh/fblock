@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "LockFS",
+  "version": "1.0",
+  "description": "LockFS",
+  "permissions": ["storage"],
+  "content_scripts": [
+    {
+      "matches": ["*://*.facebook.com/*", "*://*.messenger.com/*"],
+      "css": ["lock.css"],
+      "js": ["lock.js"],
+      "run_at": "document_start" 
+    }
+  ]
+}

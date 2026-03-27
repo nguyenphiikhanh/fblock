@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Remote Control - FB Locker</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body { background-color: #0f172a; color: white; font-family: sans-serif; }
+    .btn-press:active { transform: scale(0.95); }
+    /* Hiệu ứng nhấp nháy cho radar */
+    @keyframes pulse-slow {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.7; }
+    }
+    .animate-pulse-slow { animation: pulse-slow 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+  </style>
+</head>
+<body class="flex flex-col items-center justify-center min-h-screen p-6">
+
+  <div class="w-full max-w-sm bg-slate-800 p-8 rounded-3xl shadow-2xl border border-slate-700">
+    <h1 class="text-2xl font-black text-center mb-2 text-slate-200">🛠 REMOTE FB</h1>
+    
+    <div class="flex justify-center mb-6 h-8 items-center" id="statusBadgeWrapper">
+      <span class="text-slate-500 text-sm font-mono">Chưa kết nối...</span>
+    </div>
+
+    <div class="space-y-4 mb-6">
+      <div>
+        <div class="flex justify-between items-end mb-1">
+          <label class="text-xs font-bold text-slate-400 uppercase">Key Điều Khiển</label>
+          <button onclick="fetchCurrentStatus()" class="text-xs text-blue-400 hover:text-blue-300 flex items-center gap-1">
+            <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path></svg>
+            Làm mới
+          </button>
+        </div>
+        <input type="password" id="ctrlKey" onchange="fetchCurrentStatus()" placeholder="VD: PASS-VIP-123" class="w-full p-3 bg-slate-900 border border-slate-700 rounded-xl focus:outline-none focus:border-blue-500 text-sm transition-colors text-center font-mono tracking-widest">
+      </div>
+    </div>
+
+    <div class="space-y-4">
+      <button onclick="updateStatus(true)" class="btn-press w-full py-4 bg-red-600 hover:bg-red-700 rounded-2xl text-lg font-black tracking-wider shadow-[0_0_15px_rgba(220,38,38,0.3)] transition-all">
+        🔒 BẬT KHÓA
+      </button>
+
+      <button onclick="updateStatus(false)" class="btn-press w-full py-4 bg-emerald-600 hover:bg-emerald-700 rounded-2xl text-lg font-black tracking-wider shadow-[0_0_15px_rgba(5,150,105,0.3)] transition-all">
+        🔓 MỞ KHÓA
+      </button>
+    </div>
+
+    <p id="logTxt" class="text-center mt-6 text-sm text-slate-400 font-mono h-5"></p>
+  </div>
+
+  <script>
+    const SUPABASE_URL = 'https://kjpiuwijgijgnbsqvncw.supabase.co';
+    const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImtqcGl1d2lqZ2lqZ25ic3F2bmN3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzQ2MDM3NTgsImV4cCI6MjA5MDE3OTc1OH0.jkpQDGxtg-NyqvtNRxqmEyBgtQWPNZ1TMIIsy-04g8Y';
+
+    const ctrlInput = document.getElementById('ctrlKey');
+    const badgeWrapper = document.getElementById('statusBadgeWrapper');
+    const logTxt = document.getElementById('logTxt');
+
+    // Tự động load Key cũ và check trạng thái ngay khi mở web
+    window.onload = () => {
+      const savedKey = localStorage.getItem('rm_ctrlKey');
+      if (savedKey) {
+        ctrlInput.value = savedKey;
+        fetchCurrentStatus();
+      }
+    };
+
+    // Hàm 1: Đọc trạng thái hiện tại từ Database
+    async function fetchCurrentStatus() {
+      const ctrlKey = ctrlInput.value.trim();
+      if (!ctrlKey) {
+        badgeWrapper.innerHTML = '<span class="text-amber-500/80 text-sm font-mono border border-amber-500/30 px-3 py-1 rounded-full bg-amber-500/10">Vui lòng nhập Key</span>';
+        return;
+      }
+
+      localStorage.setItem('rm_ctrlKey', ctrlKey);
+      badgeWrapper.innerHTML = '<span class="text-blue-400 text-sm font-mono animate-pulse">Đang quét... 📡</span>';
+
+      try {
+        // Query đọc trạng thái dựa trên control_key
+        const response = await fetch(`${SUPABASE_URL}/rest/v1/ext_devices?control_key=eq.${ctrlKey}&select=is_locked`, {
+          method: 'GET',
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`
+          }
+        });
+
+        const data = await response.json();
+
+        if (response.ok && data.length > 0) {
+          const isLocked = data[0].is_locked;
+          renderBadge(isLocked);
+          logTxt.innerHTML = '<span class="text-emerald-500/50">Đã cập nhật trạng thái mới nhất</span>';
+          setTimeout(() => logTxt.innerHTML = '', 3000); // Ẩn log sau 3s
+        } else {
+          badgeWrapper.innerHTML = '<span class="text-red-400 text-sm font-mono border border-red-500/30 px-3 py-1 rounded-full bg-red-500/10">Sai Key / Không tìm thấy</span>';
+        }
+      } catch (error) {
+        badgeWrapper.innerHTML = '<span class="text-red-500 text-sm font-mono">Lỗi kết nối!</span>';
+      }
+    }
+
+    // Hàm 2: Gửi lệnh Bật/Tắt (Update)
+    async function updateStatus(isLocked) {
+      const ctrlKey = ctrlInput.value.trim();
+      if (!ctrlKey) {
+        logTxt.innerHTML = '<span class="text-amber-400">Thiếu Key Điều Khiển!</span>';
+        return;
+      }
+
+      logTxt.innerHTML = 'Đang gửi lệnh... ⏳';
+
+      try {
+        const response = await fetch(`${SUPABASE_URL}/rest/v1/rpc/toggle_lock`, {
+          method: 'POST',
+          headers: {
+            'apikey': SUPABASE_ANON_KEY,
+            'Authorization': `Bearer ${SUPABASE_ANON_KEY}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({ p_control_key: ctrlKey, p_is_locked: isLocked })
+        });
+
+        const result = await response.json(); 
+
+        if (response.ok && result === true) {
+          // Thành công thì đổi màu Radar ngay lập tức cho mượt
+          renderBadge(isLocked);
+          logTxt.innerHTML = isLocked 
+            ? '<span class="text-red-400">Đã khóa thành công!</span>'
+            : '<span class="text-emerald-400">Đã mở khóa thành công!</span>';
+        } else {
+          logTxt.innerHTML = '<span class="text-red-500">Lệnh thất bại (Sai Key?)</span>';
+        }
+      } catch (error) {
+        logTxt.innerHTML = '<span class="text-red-500">Lỗi kết nối mạng!</span>';
+      }
+    }
+
+    // Hàm phụ trợ vẽ màu sắc cho Radar
+    function renderBadge(isLocked) {
+      if (isLocked) {
+        badgeWrapper.innerHTML = '<span class="px-4 py-1.5 bg-red-500/20 text-red-400 rounded-full text-sm font-bold border border-red-500/50 shadow-[0_0_10px_rgba(220,38,38,0.2)] animate-pulse-slow">🛑 ĐANG BỊ KHÓA</span>';
+      } else {
+        badgeWrapper.innerHTML = '<span class="px-4 py-1.5 bg-emerald-500/20 text-emerald-400 rounded-full text-sm font-bold border border-emerald-500/50 shadow-[0_0_10px_rgba(5,150,105,0.2)]">✅ ĐANG MỞ TỰ DO</span>';
+      }
+    }
+  </script>
+</body>
+</html>
